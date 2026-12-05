@@ -75,12 +75,27 @@ FAT can't store the +x bit but YYOS mounts the card `0777`, so it runs as-is.
   `/config/param.conf` `[rtsp] rtsp_on_off=1` + `[onvif] onvif_on_off=1` and restart `yy_cam`.
   - RTSP: `rtsp://<IP>:8554/stream0` (H264 + G711), `/stream1` = 2nd profile, no auth.
   - ONVIF: `http://<IP>:5000/onvif/device_service`, user `admin`, **empty** password.
-- **PTZ:** Tuya LAN **DP 119** (direction `"0"`–`"7"`) + **DP 116** (stop). `tools/ptz.py`.
-  (ONVIF PTZ is a non-working stub on this firmware — use the DP.)
+- **PTZ (Tuya LAN):** **DP 119** (direction `"0"`–`"7"`) + **DP 116** (stop). `tools/ptz.py`.
+- **PTZ (ONVIF):** a stub on stock fw, but can be made to **actually move** (pan +
+  tilt, ContinuousMove 200 OK + motor) via binary patches to `yy_cam`
+  (`tools/patch_all.py`) — see **`docs/ONVIF-PTZ.md`**. Needed for Frigate/ONVIF PTZ.
+  No zoom motor (fixed focus). Inspect advertised PTZ spaces with `tools/onvif_zoomcheck.py`.
+- **Clock:** the camera has no RTC battery and no NTP client in busybox → it resets to
+  **1970** every boot. Push the time from a always-on LAN host over telnet with
+  `tools/cam_timesync.py` (cron `*/10` + `@reboot`); it needs no deps on the camera.
 - **Local-only (cut cloud/WAN, keep LAN):** `tools/local_only.sh`, or the block in
   `hack.sh` toggled by `/mnt/sdcard/yy_local_only`.
 
-See `docs/FINDINGS.md` for the full Tuya DP map, ports, and internals.
+See `docs/FINDINGS.md` for the full Tuya DP map, ports, and internals, and
+**`docs/REVERSE-ENGINEERING.md`** for the deep `yy_cam` dump (memory map, the RTSP
+crash, ONVIF/PTZ internals, the motor ioctl + `/dev/tymotor` struct, the PTZ-node
+layout, the Tuya net-config state machine and KV-DB format, and a symbol address
+reference) — in case it helps someone one day.
+
+**Camera stuck in a reboot loop** (after a failed pairing/OTA)? Usually the
+RTSP/ONVIF password is **exactly 16 chars** (a `strcpy` overflow crashes `yy_cam`);
+the fix is a **≤ 15-char password**. See `docs/BOOTLOOP-RECOVERY.md` for the root
+cause, a stable shell *without* `yy_cam`, and offline `device_id`/`local_key` extraction.
 
 ## Revert / recovery
 
