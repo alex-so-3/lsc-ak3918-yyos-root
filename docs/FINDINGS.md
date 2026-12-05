@@ -50,6 +50,17 @@
 - To map any DP yourself: set it over Tuya LAN and watch the UART log — yy_cam prints
   `dpid = N` then `yy_cloud_tuya_dp_response_<name>`.
 
+## Status LED (stop the blinking)
+- Running cloud-less, the blue status LED **blinks forever** (it signals "not
+  connected"). It is **GPIO 56** (the only output GPIO that toggles; GPIO 10 = WiFi
+  power, GPIO 55 = steady). `yy_cam` drives the blink, so `echo 0 > gpio56/value`
+  does **not** hold — yy_cam re-asserts it.
+- Turn it off cleanly via **DP 101 (`basic_indicator`) = false** over Tuya LAN
+  (no cloud): `TUYA_ID=… TUYA_KEY=… CAM_HOST=… python3 tools/tuya-dp.py set 101 false`.
+  Verified: GPIO 56 goes steady 0, LED off, and it **persists** (yy_cam saves the DP).
+  Note: on this unit use **protocol 3.5**; the generic `status` query is refused
+  ("json obj data unvalid") but `set` works.
+
 ## Local-only (no cloud, no internet)
 - No iptables/netfilter userspace, but `/sbin/ip` exists. Blackhole both /1 halves:
   `ip route add blackhole 0.0.0.0/1 ; ip route add blackhole 128.0.0.0/1`.

@@ -56,6 +56,12 @@ ARM encodings used for patching:
   ak_saradc ak_pwm_char ak_rtc rmem_blk`, and `atbm6132c.ko wifi_bt_comb=1` for WiFi.
 - **WiFi power = GPIO 10, active-low** (drive low to enable). Do NOT GPIO-sweep to find
   it — a blind sweep hit a SoC-reset line and rebooted the camera.
+- **GPIO map** (`20170000.gpio`, exported by `yy_cam`): `gpio10` WiFi power (active-low);
+  `gpio56` = **blue status LED** (the only output that toggles — it is what blinks);
+  `gpio55` steady high; `gpio50`/`gpio71` are inputs (buttons/sensors); `9/24/25/48/49`
+  other outputs (IR-cut / IR illuminator / sensor, not fully mapped). `yy_cam` owns the
+  LED blink, so a one-shot `echo 0 > gpio56/value` is overwritten — stop it via DP 101
+  (`basic_indicator`) instead (see FINDINGS.md → "Status LED").
 
 ---
 
