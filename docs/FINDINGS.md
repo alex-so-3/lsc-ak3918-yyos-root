@@ -30,8 +30,12 @@
 ## Enable RTSP + ONVIF
 - Master switch = **Tuya DP 237** (bool). Setting it true makes yy_cam write
   `/config/param.conf` `[rtsp] rtsp_on_off=1` + `[onvif] onvif_on_off=1` (persists).
-- ONVIF PTZ is a **non-working stub** here (GetNodes/GetConfigurations empty, moves fault).
-  Use the Tuya PTZ DPs instead.
+- ONVIF PTZ ships as a **non-working stub** (handlers print `todo : add continuous
+  move code...`; GetNodes/GetConfigurations come up wrong because the ONVIF local-IP
+  getter reads an empty station config). It can be made to **actually move the motor**
+  (pan + tilt) with a few binary patches to `yy_cam` — see
+  **[`ONVIF-PTZ.md`](ONVIF-PTZ.md)**. Otherwise use the Tuya PTZ DPs (119/116) instead.
+  No zoom motor exists (fixed focus); zoom is cosmetic only.
 
 ## Tuya DP map (dpid -> handler, confirmed from firmware log `yy_cloud_tuya_dp.cpp`)
 - 101 basic_indicator · 103 basic_flip · 104 basic_osd · 105 basic_nightvision
@@ -45,6 +49,17 @@
 - DANGER DPs (don't poke blind): `format_sd_card`, `device_restart`, 111/115 (sd).
 - To map any DP yourself: set it over Tuya LAN and watch the UART log — yy_cam prints
   `dpid = N` then `yy_cloud_tuya_dp_response_<name>`.
+
+## Status LED (stop the blinking)
+- Running cloud-less, the blue status LED **blinks forever** (it signals "not
+  connected"). It is **GPIO 56** (the only output GPIO that toggles; GPIO 10 = WiFi
+  power, GPIO 55 = steady). `yy_cam` drives the blink, so `echo 0 > gpio56/value`
+  does **not** hold — yy_cam re-asserts it.
+- Turn it off cleanly via **DP 101 (`basic_indicator`) = false** over Tuya LAN
+  (no cloud): `TUYA_ID=… TUYA_KEY=… CAM_HOST=… python3 tools/tuya-dp.py set 101 false`.
+  Verified: GPIO 56 goes steady 0, LED off, and it **persists** (yy_cam saves the DP).
+  Note: on this unit use **protocol 3.5**; the generic `status` query is refused
+  ("json obj data unvalid") but `set` works.
 
 ## Local-only (no cloud, no internet)
 - No iptables/netfilter userspace, but `/sbin/ip` exists. Blackhole both /1 halves:
@@ -65,3 +80,18 @@
 - Only community AK3918 project: `github.com/piotr-go/GNCC_GC2_ak3918ev300_RTSP`
   (vendor-SDK build, RTSP only; mic/ONVIF/PTZ unsolved). Anyka media SDK is closed.
 - Combined with the locked+secure-boot u-boot and no SPI programmer: not worth the brick risk.
+
+## Boot-loop recovery (16-char RTSP/ONVIF password)
+- A unit stuck rebooting every ~25 s (PTZ re-homes endlessly, reset button does
+  nothing) is the **RTSP/ONVIF password being exactly 16 characters**: `yy_cam`
+  `strcpy`s it into a 16-byte stack buffer with no room for the NUL, a second
+  `strcpy` runs off the stack, the `Y_RTSP` thread SIGSEGVs, and the HW watchdog it
+  armed reboots the box. (The earlier "empty station config / cycle timer" and
+  Bluetooth theories were **wrong** — those prints were a concurrent thread.)
+- **Fix is trivial:** set the password to **≤ 15 chars** in `/config/param.conf`
+  (RTSP/ONVIF are already enabled at factory). No binary patch, no DB edit, no app.
+- The README's telnet recipe can't reach a looping unit (WiFi never comes up). See
+  **[`BOOTLOOP-RECOVERY.md`](BOOTLOOP-RECOVERY.md)**: root cause + exact bug, a stable
+  shell *without* `yy_cam` (self WiFi bring-up via GPIO 10 active-low + `atbm6132c` +
+  `wpa_supplicant`), and offline `device_id`/`local_key` extraction by decrypting
+  `tuya_user.db`.
